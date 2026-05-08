@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helpers
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { return isSignedIn() && request.auth.token.email == 'mawoodraed@gmail.com'; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    function isValidPixelBlock(data) {
+      return data.x is number && data.x >= 0 && data.x <= 1000 &&
+             data.y is number && data.y >= 0 && data.y <= 1000 &&
+             data.width is number && data.width > 0 && data.width <= 1000 &&
+             data.height is number && data.height > 0 && data.height <= 1000 &&
+             data.x + data.width <= 1000 &&
+             data.y + data.height <= 1000 &&
+             data.pageId is number && data.pageId >= 0 &&
+             data.imageUrl is string && data.imageUrl.size() <= 500000 &&
+             (data.imageUrl.matches('^https?://.*') || data.imageUrl.matches('^data:image/.*')) &&
+             data.targetUrl is string && data.targetUrl.size() <= 2048 &&
+             data.targetUrl.matches('^https?://.*') &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.purchaseDate is timestamp &&
+             (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 500000 && data.receiptUrl.matches('^https?://.*'))) &&
+             (!('fibPhone' in data) || (data.fibPhone is string && data.fibPhone.size() <= 20 && data.fibPhone.matches('^[0-9+]+$')));
+    }
+    
+    match /pixelBlocks/{blockId} {
+      // Anyone can read approved blocks, only owners can read their pending/rejected blocks
+      allow get: if isAdmin() || resource.data.status == 'approved' || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow list: if isAdmin() || resource.data.status == 'approved' || (isSignedIn() && resource.data.userId == request.auth.uid);
+      
+      // Strict create rules
+      allow create: if isSignedIn() &&
+                    isValidId(blockId) && 
+                    incoming().keys().hasAll(['x', 'y', 'width', 'height', 'pageId', 'imageUrl', 'targetUrl', 'userId', 'status', 'purchaseDate']) &&
+                    (incoming().keys().size() == 10 || incoming().keys().size() == 11) &&
+                    isValidPixelBlock(incoming()) && 
+                    // Identity Integrity
+                    incoming().userId == request.auth.uid &&
+                    // Initial State Lock
+                    incoming().status == 'pending' &&
+                    incoming().purchaseDate == request.time;
+
+      allow update: if isAdmin() && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+                    incoming().status in ['approved', 'rejected'];
+                    
+      allow delete: if isAdmin(); 
+    }
+  }
+}

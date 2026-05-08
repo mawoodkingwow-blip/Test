@@ -1,0 +1,27 @@
+{
+  "entities": {
+    "PixelBlock": {
+      "title": "Pixel Block Advertisement",
+      "description": "An advertisement block purchased by a user",
+      "type": "object",
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "imageUrl": { "type": "string" },
+        "targetUrl": { "type": "string" },
+        "userId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "purchaseDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["x", "y", "width", "height", "imageUrl", "targetUrl", "userId", "status", "purchaseDate"]
+    }
+  },
+  "firestore": {
+    "pixelBlocks": {
+      "schema": "PixelBlock",
+      "description": "A collection of pixel block advertisements"
+    }
+  }
+}
